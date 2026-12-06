@@ -156,6 +156,7 @@
                     const pendingFetchRequests = new Map();
                     ${stripAdSegments.toString()}
                     ${getStreamUrlForResolution.toString()}
+                    ${getStreamResolutionForUrl.toString()}
                     ${processM3U8.toString()}
                     ${hookWorkerFetch.toString()}
                     ${declareOptions.toString()}
@@ -657,13 +658,17 @@
             let bestBackupResolutionDifference = Infinity;
             const [targetWidth, targetHeight] = currentResolution.Resolution.split('x').map(Number);
             const targetResolutionArea = targetWidth * targetHeight;
-            let startIndex = 0;
+            const playerTypeIndexes = BackupPlayerTypes.map((_, index) => index);
 
             if (streamInfo.LastPlayerReload > Date.now() - PlayerReloadMinimalRequestsTime) {
-                startIndex = PlayerReloadMinimalRequestsPlayerIndex;
+                const preferredPlayerTypeIndex = playerTypeIndexes.indexOf(PlayerReloadMinimalRequestsPlayerIndex);
+                if (preferredPlayerTypeIndex > 0) {
+                    playerTypeIndexes.splice(preferredPlayerTypeIndex, 1);
+                    playerTypeIndexes.unshift(PlayerReloadMinimalRequestsPlayerIndex);
+                }
             }
 
-            for (let playerTypeIndex = startIndex; playerTypeIndex < BackupPlayerTypes.length; playerTypeIndex++) {
+            for (const playerTypeIndex of playerTypeIndexes) {
                 const playerType = BackupPlayerTypes[playerTypeIndex];
                 const realPlayerType = playerType.replace('-CACHED', '');
                 const isFullyCachedPlayerType = playerType !== realPlayerType;
@@ -698,11 +703,12 @@
                                 if (streamM3u8Response.status === 200) {
                                     const m3u8Text = await streamM3u8Response.text();
                                     if (m3u8Text) {
-                                        if (playerType === FallbackPlayerType) {
-                                            fallbackM3u8 = m3u8Text;
-                                        }
-                                        const isCleanStream = !m3u8Text.includes(AdSignifier) && (SimulatedAdsDepth === 0 || playerTypeIndex >= SimulatedAdsDepth - 1);
+                                        const hasAdMarkers = m3u8Text.includes(AdSignifier) || m3u8Text.includes('stitched-ad') || m3u8Text.includes('X-TV-TWITCH-AD');
+                                        const isCleanStream = !hasAdMarkers && (SimulatedAdsDepth === 0 || playerTypeIndex >= SimulatedAdsDepth - 1);
                                         if (isCleanStream) {
+                                            if (playerType === FallbackPlayerType) {
+                                                fallbackM3u8 = m3u8Text;
+                                            }
                                             const selectedResolution = getStreamResolutionForUrl(encodingsM3u8, streamM3u8Url);
                                             const [width, height] = (selectedResolution || '').split('x').map(Number);
                                             const resolutionDifference = width && height ? Math.abs((width * height) - targetResolutionArea) : Infinity;
@@ -715,10 +721,6 @@
                                             if (resolutionDifference === 0 || isFullyCachedPlayerType || playerTypeIndex === BackupPlayerTypes.length - 1) {
                                                 break;
                                             }
-                                        } else if (!backupM3u8 && !fallbackM3u8 && playerTypeIndex === BackupPlayerTypes.length - 1) {
-                                            backupPlayerType = playerType;
-                                            backupM3u8 = m3u8Text;
-                                            break;
                                         }
                                     }
                                 }
