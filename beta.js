@@ -21,6 +21,7 @@ twitch-videoad.js application/javascript
         scope.ClientID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
         scope.PlaybackAccessTokenSha256 = 'ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9';
         scope.BackupPlayerTypes = [
+            'site-PS4',
             'embed',
             'popout',
             'autoplay'
@@ -32,7 +33,7 @@ twitch-videoad.js application/javascript
         scope.ReloadPlayerAfterAd = false; // Seamless playback without black screen reload
         scope.ShowAdBlockBanner = true; // Discreet glowing dot indicator during ads
         scope.PlayerReloadMinimalRequestsTime = 1500;
-        scope.PlayerReloadMinimalRequestsPlayerIndex = 2; // autoplay
+        scope.PlayerReloadMinimalRequestsPlayerIndex = 3; // autoplay
         scope.HasTriggeredPlayerReload = false;
         scope.StreamInfos = new Map();
         scope.StreamInfosByUrl = new Map();
@@ -341,6 +342,7 @@ twitch-videoad.js application/javascript
                             if (!streamInfo || !streamInfo.EncodingsM3U8) {
                                 streamInfo = {
                                     ChannelName: channelName,
+                                    CreatedAt: Date.now(),
                                     IsShowingAd: false,
                                     LastPlayerReload: 0,
                                     EncodingsM3U8: encodingsM3u8,
@@ -658,6 +660,10 @@ twitch-videoad.js application/javascript
 
             for (const playerTypeIndex of playerTypeIndexes) {
                 const playerType = BackupPlayerTypes[playerTypeIndex];
+                const isColdStart = Date.now() - (streamInfo.CreatedAt || 0) < 90000;
+                if (playerType === 'site-PS4' && streamInfo.IsMidroll && !isColdStart) {
+                    continue;
+                }
                 const realPlayerType = playerType.replace('-CACHED', '');
                 const isFullyCachedPlayerType = playerType !== realPlayerType;
 
@@ -674,6 +680,9 @@ twitch-videoad.js application/javascript
                                     const urlInfo = new URL('https://usher.ttvnw.net/api/' + (V2API ? 'v2/' : '') + 'channel/hls/' + streamInfo.ChannelName + '.m3u8' + streamInfo.UsherParams);
                                     urlInfo.searchParams.set('sig', accessToken.data.streamPlaybackAccessToken.signature);
                                     urlInfo.searchParams.set('token', accessToken.data.streamPlaybackAccessToken.value);
+                                    if (realPlayerType.toLowerCase() === 'site-ps4') {
+                                        urlInfo.searchParams.set('player_type', 'site');
+                                    }
                                     const encodingsM3u8Response = await realFetch(urlInfo.href);
                                     if (encodingsM3u8Response.status === 200) {
                                         encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType] = await encodingsM3u8Response.text();
@@ -780,6 +789,8 @@ twitch-videoad.js application/javascript
     }
 
     function getAccessToken(channelName, playerType) {
+        const isPs4Candidate = playerType.toLowerCase() === 'site-ps4';
+        const tokenPlayerType = isPs4Candidate ? 'site' : playerType;
         const body = {
             operationName: 'PlaybackAccessToken',
             variables: {
@@ -787,8 +798,8 @@ twitch-videoad.js application/javascript
                 login: channelName,
                 isVod: false,
                 vodID: '',
-                playerType: playerType,
-                platform: playerType === 'autoplay' ? 'android' : 'web'
+                playerType: tokenPlayerType,
+                platform: isPs4Candidate ? 'ps4' : playerType === 'autoplay' ? 'android' : 'web'
             },
             extensions: {
                 persistedQuery: {
