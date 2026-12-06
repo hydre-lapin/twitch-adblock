@@ -558,6 +558,17 @@ twitch-videoad.js application/javascript
         return matchedResolutionUrl || closestResolutionUrl;
     }
 
+    function getStreamResolutionForUrl(encodingsM3u8, streamUrl) {
+        if (!encodingsM3u8 || !streamUrl) return null;
+        const lines = encodingsM3u8.replace(/\r/g, '').split('\n');
+        for (let i = 0; i < lines.length - 1; i++) {
+            if (lines[i].startsWith('#EXT-X-STREAM-INF') && lines[i + 1].trim() === streamUrl) {
+                return parseAttributes(lines[i])['RESOLUTION'] || null;
+            }
+        }
+        return null;
+    }
+
     async function processM3U8(url, textStr, realFetch) {
         let streamInfo = StreamInfosByUrl instanceof Map ? StreamInfosByUrl.get(url) : StreamInfosByUrl?.[url];
         if (!streamInfo) {
@@ -631,15 +642,16 @@ twitch-videoad.js application/javascript
             let backupPlayerType = null;
             let backupM3u8 = null;
             let fallbackM3u8 = null;
+            let bestBackupResolutionDifference = Infinity;
+            const [targetWidth, targetHeight] = currentResolution.Resolution.split('x').map(Number);
+            const targetResolutionArea = targetWidth * targetHeight;
             let startIndex = 0;
-            let isDoingMinimalRequests = false;
 
             if (streamInfo.LastPlayerReload > Date.now() - PlayerReloadMinimalRequestsTime) {
                 startIndex = PlayerReloadMinimalRequestsPlayerIndex;
-                isDoingMinimalRequests = true;
             }
 
-            for (let playerTypeIndex = startIndex; !backupM3u8 && playerTypeIndex < BackupPlayerTypes.length; playerTypeIndex++) {
+            for (let playerTypeIndex = startIndex; playerTypeIndex < BackupPlayerTypes.length; playerTypeIndex++) {
                 const playerType = BackupPlayerTypes[playerTypeIndex];
                 const realPlayerType = playerType.replace('-CACHED', '');
                 const isFullyCachedPlayerType = playerType !== realPlayerType;
@@ -677,15 +689,21 @@ twitch-videoad.js application/javascript
                                         if (playerType === FallbackPlayerType) {
                                             fallbackM3u8 = m3u8Text;
                                         }
-                                        if ((!m3u8Text.includes(AdSignifier) && (SimulatedAdsDepth === 0 || playerTypeIndex >= SimulatedAdsDepth - 1)) || (!fallbackM3u8 && playerTypeIndex >= BackupPlayerTypes.length - 1)) {
-                                            backupPlayerType = playerType;
-                                            backupM3u8 = m3u8Text;
-                                            break;
-                                        }
-                                        // Never switch to a known ad playlist just to save a request after a reload.
-                                        // Keep looking for a clean rendition; the final fallback below handles
-                                        // the case where every player type still contains an ad.
-                                        if (isFullyCachedPlayerType && !m3u8Text.includes(AdSignifier)) {
+                                        const isCleanStream = !m3u8Text.includes(AdSignifier) && (SimulatedAdsDepth === 0 || playerTypeIndex >= SimulatedAdsDepth - 1);
+                                        if (isCleanStream) {
+                                            const selectedResolution = getStreamResolutionForUrl(encodingsM3u8, streamM3u8Url);
+                                            const [width, height] = (selectedResolution || '').split('x').map(Number);
+                                            const resolutionDifference = width && height ? Math.abs((width * height) - targetResolutionArea) : Infinity;
+                                            if (!backupM3u8 || resolutionDifference < bestBackupResolutionDifference) {
+                                                backupPlayerType = playerType;
+                                                backupM3u8 = m3u8Text;
+                                                bestBackupResolutionDifference = resolutionDifference;
+                                            }
+                                            // An exact resolution match cannot be improved by another backup player.
+                                            if (resolutionDifference === 0 || isFullyCachedPlayerType || playerTypeIndex === BackupPlayerTypes.length - 1) {
+                                                break;
+                                            }
+                                        } else if (!backupM3u8 && !fallbackM3u8 && playerTypeIndex === BackupPlayerTypes.length - 1) {
                                             backupPlayerType = playerType;
                                             backupM3u8 = m3u8Text;
                                             break;
@@ -700,6 +718,9 @@ twitch-videoad.js application/javascript
                     if (isFreshM3u8) {
                         break;
                     }
+                }
+                if (bestBackupResolutionDifference === 0) {
+                    break;
                 }
             }
 
