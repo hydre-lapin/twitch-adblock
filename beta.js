@@ -5,7 +5,7 @@ twitch-videoad.js application/javascript
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 33;
+    const ourTwitchAdSolutionsVersion = 34;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
