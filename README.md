@@ -4,7 +4,7 @@
   <img src="https://img.shields.io/badge/version-2.9.4-blue.svg?style=for-the-badge" alt="Version 2.9.4" />
   <img src="https://img.shields.io/badge/Twitch-AdBlock-9146FF?style=for-the-badge&logo=twitch&logoColor=white" alt="Twitch" />
   <img src="https://img.shields.io/badge/uBlock_Origin-Compatible-800000?style=for-the-badge&logo=ublockorigin&logoColor=white" alt="uBlock Origin" />
-  <img src="https://img.shields.io/badge/Tampermonkey-Compatible-00485B?style=for-the-badge&logo=tampermonkey&logoColor=white" alt="Tampermonkey" />
+  <img src="https://img.shields.io/badge/Violentmonkey-Recommandé-7B1FA2?style=for-the-badge" alt="Violentmonkey recommandé" />
 </p>
 
 Bypass fluide et intelligent des publicités Twitch (**pre-roll & mid-roll**) sans interruption de flux, sans écran noir de rechargement et sans boucles infinies de buffering.
@@ -15,17 +15,26 @@ Bypass fluide et intelligent des publicités Twitch (**pre-roll & mid-roll**) sa
 
 - ⚡ **Zéro freeze / écran noir** : Contournement transparent des segments publicitaires sans recharger le lecteur.
 - 🎯 **Indicateur discret intégré au lecteur** : Un point lumineux cyan apparaît en haut à gauche de la vidéo pendant le blocage d'une publicité (compatible mode standard, cinéma et plein écran).
-- 🔄 **Compatibilité totale** : Fonctionne via **uBlock Origin** (recommandé) ou via un gestionnaire de **Userscripts** (**Tampermonkey**, **Violentmonkey**).
+- 🔄 **Compatibilité totale** : Fonctionne via **Violentmonkey** (recommandé), **Tampermonkey** ou **uBlock Origin**.
 - 🛠️ **Outils de test intégrés** : Commande console pour simuler et vérifier l'efficacité du blocage à tout moment.
 
 ---
 
 ## 📦 Guide d'installation
 
-### 🚀 Méthode 1 : Avec uBlock Origin (Recommandé)
+### 🐒 Méthode 1 : Avec Violentmonkey (Recommandé)
+
+1. Installez **[Violentmonkey](https://violentmonkey.github.io/get-it/)** sur votre navigateur.
+2. Ouvrez le lien d'installation directe : **[Installer VAFT dans Violentmonkey](https://raw.githubusercontent.com/hydre-lapin/twitch-adblock/main/vaft.user.js)**.
+3. Confirmez l'installation dans Violentmonkey.
+4. Actualisez votre page Twitch (`F5`).
+
+---
+
+### 🛠️ Méthode 2 : Avec uBlock Origin
 
 > [!TIP]
-> Cette méthode est la plus performante car elle s'intègre directement au moteur de filtrage de uBlock Origin.
+> Cette méthode s'intègre au moteur de filtrage de uBlock Origin.
 
 1. Ouvrez le **Tableau de bord de uBlock Origin** (icône d'extension > ⚙️ Paramètres).
 2. Dans l'onglet **Paramètres**, cochez **« Je suis un utilisateur expérimenté »** puis cliquez sur l'icône d'engrenage (⚙️) qui apparaît à droite.
@@ -40,15 +49,9 @@ Bypass fluide et intelligent des publicités Twitch (**pre-roll & mid-roll**) sa
    ```
 6. Cliquez sur **« Appliquer les modifications »** et rafraîchissez votre page Twitch.
 
----
+### Tampermonkey
 
-### 🐒 Méthode 2 : Avec une extension Userscript (Tampermonkey / Violentmonkey)
-
-1. Installez **[Tampermonkey](https://www.tampermonkey.net/)** ou **[Violentmonkey](https://violentmonkey.github.io/)** sur votre navigateur.
-2. Cliquez sur le lien direct suivant pour installer automatiquement le script :
-   👉 **[Installer vaft.user.js](https://raw.githubusercontent.com/hydre-lapin/twitch-adblock/main/vaft.user.js)**
-3. Cliquez sur **« Installer »** / **« Confirmer l'installation »**.
-4. Actualisez votre page Twitch (`F5`).
+Le même lien d'installation directe fonctionne avec **[Tampermonkey](https://www.tampermonkey.net/)**.
 
 ---
 
@@ -80,7 +83,7 @@ Oui ! L'indicateur est dynamiquement attaché au conteneur du lecteur vidéo et 
 <br>
 1. Videz le cache de votre navigateur ou forcez le rechargement de la page (<code>Ctrl + F5</code>).<br>
 2. Assurez-vous qu'aucun autre script ou extension de blocage Twitch obsolète n'entre en conflit.<br>
-3. Vérifiez dans Tampermonkey que le script est bien activé et à la version la plus récente.
+3. Vérifiez dans Violentmonkey ou Tampermonkey que le script est activé et à la version la plus récente.
 </details>
 
 ---

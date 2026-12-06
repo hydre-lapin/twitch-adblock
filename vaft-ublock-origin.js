@@ -682,7 +682,10 @@ twitch-videoad.js application/javascript
                                             backupM3u8 = m3u8Text;
                                             break;
                                         }
-                                        if (isFullyCachedPlayerType || isDoingMinimalRequests) {
+                                        // Never switch to a known ad playlist just to save a request after a reload.
+                                        // Keep looking for a clean rendition; the final fallback below handles
+                                        // the case where every player type still contains an ad.
+                                        if (isFullyCachedPlayerType && !m3u8Text.includes(AdSignifier)) {
                                             backupPlayerType = playerType;
                                             backupM3u8 = m3u8Text;
                                             break;
@@ -1090,7 +1093,7 @@ twitch-videoad.js application/javascript
                 currentVolumeLS = localStorage.getItem(lsKeyVolume);
             } catch {}
 
-            const currentQuality = player?.getQuality?.();
+            let currentQuality = player?.getQuality?.();
             let currentMuted = player?.isMuted?.();
             let currentVolume = player?.getVolume?.();
 
