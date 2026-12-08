@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitch Ad Solutions (VAFT) - Userscript
 // @namespace    https://github.com/hydre-lapin/twitch-adblock
-// @version      2.9.5
+// @version      2.9.6
 // @description  Stream ad blocker for Twitch without stutters, black screens or buffering loops
 // @match        https://*.twitch.tv/*
 // @run-at       document-start
@@ -17,7 +17,7 @@
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 34;
+    const ourTwitchAdSolutionsVersion = 35;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
@@ -36,7 +36,9 @@
             'site-PS4',
             'embed',
             'popout',
-            'autoplay'
+            'autoplay',
+            // Final low-resolution fallback used by Twitch's mini player.
+            'picture-by-picture'
         ];
         scope.FallbackPlayerType = 'embed';
         scope.ForceAccessTokenPlayerType = 'popout';
@@ -785,6 +787,7 @@
             isMidroll: streamInfo.IsMidroll,
             hasAds: streamInfo.IsShowingAd,
             isStrippingAdSegments: streamInfo.IsStrippingAdSegments,
+            isCleanStream: Boolean(streamInfo.ActiveBackupPlayerType),
             numStrippedAdSegments: streamInfo.NumStrippedAdSegments
         });
 
@@ -1040,7 +1043,8 @@
 
         if (data) {
             isActivelyStrippingAds = Boolean(data.isStrippingAdSegments);
-            if (data.hasAds) {
+            // Ad markers alone do not prove that the ad was bypassed.
+            if (data.hasAds && data.isCleanStream) {
                 adBlockDot.title = data.isMidroll ? 'Publicité midroll bloquée (VAFT)' : 'Publicité pré-roll bloquée (VAFT)';
                 if (isPositioned) {
                     adBlockDot.style.opacity = '0.9';

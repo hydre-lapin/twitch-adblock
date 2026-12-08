@@ -5,7 +5,7 @@ twitch-videoad.js application/javascript
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 34;
+    const ourTwitchAdSolutionsVersion = 35;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
@@ -24,7 +24,9 @@ twitch-videoad.js application/javascript
             'site-PS4',
             'embed',
             'popout',
-            'autoplay'
+            'autoplay',
+            // Final low-resolution fallback used by Twitch's mini player.
+            'picture-by-picture'
         ];
         scope.FallbackPlayerType = 'embed';
         scope.ForceAccessTokenPlayerType = 'popout';
@@ -773,6 +775,7 @@ twitch-videoad.js application/javascript
             isMidroll: streamInfo.IsMidroll,
             hasAds: streamInfo.IsShowingAd,
             isStrippingAdSegments: streamInfo.IsStrippingAdSegments,
+            isCleanStream: Boolean(streamInfo.ActiveBackupPlayerType),
             numStrippedAdSegments: streamInfo.NumStrippedAdSegments
         });
 
@@ -1028,7 +1031,8 @@ twitch-videoad.js application/javascript
 
         if (data) {
             isActivelyStrippingAds = Boolean(data.isStrippingAdSegments);
-            if (data.hasAds) {
+            // Ad markers alone do not prove that the ad was bypassed.
+            if (data.hasAds && data.isCleanStream) {
                 adBlockDot.title = data.isMidroll ? 'Publicité midroll bloquée (VAFT)' : 'Publicité pré-roll bloquée (VAFT)';
                 if (isPositioned) {
                     adBlockDot.style.opacity = '0.9';
