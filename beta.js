@@ -5,7 +5,7 @@ twitch-videoad.js application/javascript
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 35;
+    const ourTwitchAdSolutionsVersion = 36;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
@@ -355,6 +355,7 @@ twitch-videoad.js application/javascript
                                     Urls: {},
                                     ResolutionList: [],
                                     BackupEncodingsM3U8Cache: {},
+                                    BackupSessionStartedAt: {},
                                     ActiveBackupPlayerType: null,
                                     IsMidroll: false,
                                     IsStrippingAdSegments: false,
@@ -672,6 +673,12 @@ twitch-videoad.js application/javascript
                 for (let i = 0; i < 2; i++) {
                     let isFreshM3u8 = false;
                     let encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType];
+                    const backupSessionStartedAt = streamInfo.BackupSessionStartedAt[playerType] || 0;
+                    if (encodingsM3u8 && Date.now() - backupSessionStartedAt >= 60000) {
+                        encodingsM3u8 = null;
+                        streamInfo.BackupEncodingsM3U8Cache[playerType] = null;
+                        streamInfo.BackupSessionStartedAt[playerType] = 0;
+                    }
                     if (!encodingsM3u8) {
                         isFreshM3u8 = true;
                         try {
@@ -688,6 +695,7 @@ twitch-videoad.js application/javascript
                                     const encodingsM3u8Response = await realFetch(urlInfo.href);
                                     if (encodingsM3u8Response.status === 200) {
                                         encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType] = await encodingsM3u8Response.text();
+                                        streamInfo.BackupSessionStartedAt[playerType] = Date.now();
                                     }
                                 }
                             }
@@ -727,7 +735,6 @@ twitch-videoad.js application/javascript
                         } catch (err) { }
                     }
 
-                    streamInfo.BackupEncodingsM3U8Cache[playerType] = null;
                     if (isFreshM3u8) {
                         break;
                     }
@@ -760,6 +767,8 @@ twitch-videoad.js application/javascript
             streamInfo.IsStrippingAdSegments = false;
             streamInfo.NumStrippedAdSegments = 0;
             streamInfo.ActiveBackupPlayerType = null;
+            streamInfo.BackupEncodingsM3U8Cache = {};
+            streamInfo.BackupSessionStartedAt = {};
 
             if (streamInfo.IsUsingModifiedM3U8 || ReloadPlayerAfterAd) {
                 streamInfo.IsUsingModifiedM3U8 = false;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitch Ad Solutions (VAFT) - Userscript
 // @namespace    https://github.com/hydre-lapin/twitch-adblock
-// @version      2.9.6
+// @version      2.9.7
 // @description  Stream ad blocker for Twitch without stutters, black screens or buffering loops
 // @match        https://*.twitch.tv/*
 // @run-at       document-start
@@ -17,7 +17,7 @@
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 35;
+    const ourTwitchAdSolutionsVersion = 36;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
@@ -367,6 +367,7 @@
                                     Urls: {},
                                     ResolutionList: [],
                                     BackupEncodingsM3U8Cache: {},
+                                    BackupSessionStartedAt: {},
                                     ActiveBackupPlayerType: null,
                                     IsMidroll: false,
                                     IsStrippingAdSegments: false,
@@ -684,6 +685,12 @@
                 for (let i = 0; i < 2; i++) {
                     let isFreshM3u8 = false;
                     let encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType];
+                    const backupSessionStartedAt = streamInfo.BackupSessionStartedAt[playerType] || 0;
+                    if (encodingsM3u8 && Date.now() - backupSessionStartedAt >= 60000) {
+                        encodingsM3u8 = null;
+                        streamInfo.BackupEncodingsM3U8Cache[playerType] = null;
+                        streamInfo.BackupSessionStartedAt[playerType] = 0;
+                    }
                     if (!encodingsM3u8) {
                         isFreshM3u8 = true;
                         try {
@@ -700,6 +707,7 @@
                                     const encodingsM3u8Response = await realFetch(urlInfo.href);
                                     if (encodingsM3u8Response.status === 200) {
                                         encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType] = await encodingsM3u8Response.text();
+                                        streamInfo.BackupSessionStartedAt[playerType] = Date.now();
                                     }
                                 }
                             }
@@ -739,7 +747,6 @@
                         } catch (err) { }
                     }
 
-                    streamInfo.BackupEncodingsM3U8Cache[playerType] = null;
                     if (isFreshM3u8) {
                         break;
                     }
@@ -772,6 +779,8 @@
             streamInfo.IsStrippingAdSegments = false;
             streamInfo.NumStrippedAdSegments = 0;
             streamInfo.ActiveBackupPlayerType = null;
+            streamInfo.BackupEncodingsM3U8Cache = {};
+            streamInfo.BackupSessionStartedAt = {};
 
             if (streamInfo.IsUsingModifiedM3U8 || ReloadPlayerAfterAd) {
                 streamInfo.IsUsingModifiedM3U8 = false;
