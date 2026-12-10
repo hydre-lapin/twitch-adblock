@@ -1040,9 +1040,11 @@ twitch-videoad.js application/javascript
 
         if (data) {
             isActivelyStrippingAds = Boolean(data.isStrippingAdSegments);
-            // Ad markers alone do not prove that the ad was bypassed.
-            if (data.hasAds && data.isCleanStream) {
-                adBlockDot.title = data.isMidroll ? 'Publicité midroll bloquée (VAFT)' : 'Publicité pré-roll bloquée (VAFT)';
+            if (data.hasAds) {
+                const isBypassed = data.isCleanStream || data.isStrippingAdSegments;
+                adBlockDot.title = isBypassed
+                    ? (data.isMidroll ? 'Publicité midroll contournée (VAFT)' : 'Publicité pré-roll contournée (VAFT)')
+                    : (data.isMidroll ? 'Publicité midroll détectée, contournement en cours (VAFT)' : 'Publicité pré-roll détectée, contournement en cours (VAFT)');
                 if (isPositioned) {
                     adBlockDot.style.opacity = '0.9';
                 }
