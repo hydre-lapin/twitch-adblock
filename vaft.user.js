@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Twitch Ad Solutions (VAFT) - Userscript
 // @namespace    https://github.com/hydre-lapin/twitch-adblock
-// @version      2.9.7
-// @description  Stream ad blocker for Twitch without stutters, black screens or buffering loops
+// @version      3.0.0
+// @description  Twitch ad bypass with multi-platform backup streams and playback recovery
 // @match        https://*.twitch.tv/*
 // @run-at       document-start
 // @grant        none
@@ -17,7 +17,7 @@
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 36;
+    const ourTwitchAdSolutionsVersion = 37;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
@@ -34,11 +34,15 @@
         scope.PlaybackAccessTokenSha256 = 'ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9';
         scope.BackupPlayerTypes = [
             'site-PS4',
+            // Alternate platform feeds can remain clean when Twitch stitches ads into web feeds.
+            'site-IOS',
             'embed',
             'popout',
             'autoplay',
+            'site-android',
             // Final low-resolution fallback used by Twitch's mini player.
-            'picture-by-picture'
+            'picture-by-picture',
+            'picture-by-picture-android'
         ];
         scope.FallbackPlayerType = 'embed';
         scope.ForceAccessTokenPlayerType = 'popout';
@@ -47,7 +51,13 @@
         scope.ReloadPlayerAfterAd = false; // Seamless playback without black screen reload
         scope.ShowAdBlockBanner = true; // Discreet glowing dot indicator during ads
         scope.PlayerReloadMinimalRequestsTime = 1500;
-        scope.PlayerReloadMinimalRequestsPlayerIndex = 3; // autoplay
+        scope.PlayerReloadMinimalRequestsPlayerIndex = scope.BackupPlayerTypes.indexOf('autoplay');
+        scope.AdBreakStartedAt = 0;
+        scope.LastBackupRefreshAt = 0;
+        scope.BackupRefreshCursor = 0;
+        scope.FreshProbeDelay = 60000;
+        scope.FreshProbeInterval = 15000;
+        scope.BackupSessionMaxAge = 600000;
         scope.HasTriggeredPlayerReload = false;
         scope.StreamInfos = new Map();
         scope.StreamInfosByUrl = new Map();
@@ -368,6 +378,10 @@
                                     ResolutionList: [],
                                     BackupEncodingsM3U8Cache: {},
                                     BackupSessionStartedAt: {},
+                                    AdLadenBackupTypes: new Set(),
+                                    AdBreakStartedAt: 0,
+                                    LastBackupRefreshAt: 0,
+                                    BackupRefreshCursor: 0,
                                     ActiveBackupPlayerType: null,
                                     IsMidroll: false,
                                     IsStrippingAdSegments: false,
@@ -621,6 +635,10 @@
             streamInfo.IsMidroll = textStr.includes('"MIDROLL"') || textStr.includes('"midroll"') || textStr.includes('MIDROLL');
             if (!streamInfo.IsShowingAd) {
                 streamInfo.IsShowingAd = true;
+                streamInfo.AdBreakStartedAt = Date.now();
+                streamInfo.LastBackupRefreshAt = 0;
+                streamInfo.BackupRefreshCursor = 0;
+                streamInfo.AdLadenBackupTypes = new Set();
                 postMessage({
                     key: 'UpdateAdBlockBanner',
                     isMidroll: streamInfo.IsMidroll,
@@ -686,7 +704,7 @@
                     let isFreshM3u8 = false;
                     let encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType];
                     const backupSessionStartedAt = streamInfo.BackupSessionStartedAt[playerType] || 0;
-                    if (encodingsM3u8 && Date.now() - backupSessionStartedAt >= 60000) {
+                    if (encodingsM3u8 && Date.now() - backupSessionStartedAt >= BackupSessionMaxAge) {
                         encodingsM3u8 = null;
                         streamInfo.BackupEncodingsM3U8Cache[playerType] = null;
                         streamInfo.BackupSessionStartedAt[playerType] = 0;
@@ -701,9 +719,12 @@
                                     const urlInfo = new URL('https://usher.ttvnw.net/api/' + (V2API ? 'v2/' : '') + 'channel/hls/' + streamInfo.ChannelName + '.m3u8' + streamInfo.UsherParams);
                                     urlInfo.searchParams.set('sig', accessToken.data.streamPlaybackAccessToken.signature);
                                     urlInfo.searchParams.set('token', accessToken.data.streamPlaybackAccessToken.value);
-                                    if (realPlayerType.toLowerCase() === 'site-ps4') {
-                                        urlInfo.searchParams.set('player_type', 'site');
-                                    }
+                                    const normalizedPlayerType = ['site-ps4', 'site-ios', 'site-android'].includes(realPlayerType.toLowerCase())
+                                        ? 'site'
+                                        : realPlayerType.toLowerCase() === 'picture-by-picture-android'
+                                            ? 'picture-by-picture'
+                                            : null;
+                                    if (normalizedPlayerType) urlInfo.searchParams.set('player_type', normalizedPlayerType);
                                     const encodingsM3u8Response = await realFetch(urlInfo.href);
                                     if (encodingsM3u8Response.status === 200) {
                                         encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType] = await encodingsM3u8Response.text();
@@ -724,6 +745,15 @@
                                     if (m3u8Text) {
                                         const hasAdMarkers = m3u8Text.includes(AdSignifier) || m3u8Text.includes('stitched-ad') || m3u8Text.includes('X-TV-TWITCH-AD');
                                         const isCleanStream = !hasAdMarkers && (SimulatedAdsDepth === 0 || playerTypeIndex >= SimulatedAdsDepth - 1);
+                                        streamInfo.AdLadenBackupTypes ||= new Set();
+                                        if (hasAdMarkers) {
+                                            if (!streamInfo.AdLadenBackupTypes.has(realPlayerType)) {
+                                                console.log(`[VAFT] Backup stream (${realPlayerType}) also has ads`);
+                                            }
+                                            streamInfo.AdLadenBackupTypes.add(realPlayerType);
+                                        } else {
+                                            streamInfo.AdLadenBackupTypes.delete(realPlayerType);
+                                        }
                                         if (isCleanStream) {
                                             if (playerType === FallbackPlayerType) {
                                                 fallbackM3u8 = m3u8Text;
@@ -761,6 +791,30 @@
                 backupM3u8 = fallbackM3u8;
             }
 
+            const eligibleRefreshTypes = BackupPlayerTypes
+                .map(type => type.replace('-CACHED', ''))
+                .filter((type, index, list) => list.indexOf(type) === index)
+                .filter(type => !(type === 'site-PS4' && streamInfo.IsMidroll && Date.now() - (streamInfo.CreatedAt || 0) >= 90000));
+            const allBackupsAdLaden = eligibleRefreshTypes.length > 0 &&
+                eligibleRefreshTypes.every(type => streamInfo.AdLadenBackupTypes?.has(type));
+            const adBreakDuration = Date.now() - (streamInfo.AdBreakStartedAt || Date.now());
+            if (!backupM3u8 && allBackupsAdLaden && adBreakDuration >= FreshProbeDelay &&
+                Date.now() - (streamInfo.LastBackupRefreshAt || 0) >= FreshProbeInterval) {
+                for (let offset = 0; offset < eligibleRefreshTypes.length; offset++) {
+                    const cursor = (streamInfo.BackupRefreshCursor + offset) % eligibleRefreshTypes.length;
+                    const refreshType = eligibleRefreshTypes[cursor];
+                    if (streamInfo.BackupEncodingsM3U8Cache[refreshType]) {
+                        streamInfo.BackupEncodingsM3U8Cache[refreshType] = null;
+                        streamInfo.BackupSessionStartedAt[refreshType] = 0;
+                        streamInfo.AdLadenBackupTypes.delete(refreshType);
+                        streamInfo.BackupRefreshCursor = (cursor + 1) % eligibleRefreshTypes.length;
+                        streamInfo.LastBackupRefreshAt = Date.now();
+                        console.log(`[VAFT] Refreshing backup session (${refreshType}) after ${Math.round(adBreakDuration / 1000)}s of ads`);
+                        break;
+                    }
+                }
+            }
+
             if (backupM3u8) {
                 textStr = backupM3u8;
                 if (streamInfo.ActiveBackupPlayerType !== backupPlayerType) {
@@ -781,6 +835,10 @@
             streamInfo.ActiveBackupPlayerType = null;
             streamInfo.BackupEncodingsM3U8Cache = {};
             streamInfo.BackupSessionStartedAt = {};
+            streamInfo.AdLadenBackupTypes = new Set();
+            streamInfo.AdBreakStartedAt = 0;
+            streamInfo.LastBackupRefreshAt = 0;
+            streamInfo.BackupRefreshCursor = 0;
 
             if (streamInfo.IsUsingModifiedM3U8 || ReloadPlayerAfterAd) {
                 streamInfo.IsUsingModifiedM3U8 = false;
@@ -813,8 +871,14 @@
     }
 
     function getAccessToken(channelName, playerType) {
-        const isPs4Candidate = playerType.toLowerCase() === 'site-ps4';
-        const tokenPlayerType = isPs4Candidate ? 'site' : playerType;
+        const normalizedPlayerType = playerType.toLowerCase();
+        const isPs4Candidate = normalizedPlayerType === 'site-ps4';
+        const isIosCandidate = normalizedPlayerType === 'site-ios';
+        const isAndroidSiteCandidate = normalizedPlayerType === 'site-android';
+        const isAndroidPipCandidate = normalizedPlayerType === 'picture-by-picture-android';
+        const tokenPlayerType = isPs4Candidate || isIosCandidate || isAndroidSiteCandidate
+            ? 'site'
+            : isAndroidPipCandidate ? 'picture-by-picture' : playerType;
         const body = {
             operationName: 'PlaybackAccessToken',
             variables: {
@@ -823,7 +887,7 @@
                 isVod: false,
                 vodID: '',
                 playerType: tokenPlayerType,
-                platform: isPs4Candidate ? 'ps4' : playerType === 'autoplay' ? 'android' : 'web'
+                platform: isPs4Candidate ? 'ps4' : isIosCandidate ? 'ios' : (isAndroidSiteCandidate || isAndroidPipCandidate || playerType === 'autoplay') ? 'android' : 'web'
             },
             extensions: {
                 persistedQuery: {
