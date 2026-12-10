@@ -1,7 +1,7 @@
 # 🛡️ Twitch Ad Solutions (VAFT Enhanced)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.0.0-blue.svg?style=for-the-badge" alt="Version 3.0.0" />
+  <img src="https://img.shields.io/badge/version-3.0.1-blue.svg?style=for-the-badge" alt="Version 3.0.1" />
   <img src="https://img.shields.io/badge/Twitch-AdBlock-9146FF?style=for-the-badge&logo=twitch&logoColor=white" alt="Twitch" />
   <img src="https://img.shields.io/badge/uBlock_Origin-Compatible-800000?style=for-the-badge&logo=ublockorigin&logoColor=white" alt="uBlock Origin" />
   <img src="https://img.shields.io/badge/Violentmonkey-Recommandé-7B1FA2?style=for-the-badge" alt="Violentmonkey recommandé" />
@@ -13,7 +13,7 @@ Contournement des publicités Twitch (**pré-roll et mid-roll**) avec recherche 
 
 ## ✨ Fonctionnalités & Avantages
 
-- 🔁 **Flux de secours multi-plateformes** : Essaie des flux web, PlayStation, iOS et Android, puis renouvelle progressivement les sessions qui restent publicitaires.
+- 🔁 **Flux de secours multi-plateformes** : Essaie des flux web, PlayStation, iOS et Android, puis renouvelle progressivement les sessions qui restent publicitaires. Les segments de pub des flux restants sont mis en sourdine.
 - 🎯 **Indicateur discret intégré au lecteur** : Un point lumineux cyan apparaît en haut à gauche de la vidéo pendant le blocage d'une publicité (compatible mode standard, cinéma et plein écran).
 - 🔄 **Compatibilité totale** : Fonctionne via **Violentmonkey** (recommandé), **Tampermonkey** ou **uBlock Origin**.
 - 🛠️ **Outils de test intégrés** : Commande console pour simuler et vérifier l'efficacité du blocage à tout moment.

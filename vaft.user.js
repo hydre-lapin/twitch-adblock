@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitch Ad Solutions (VAFT) - Userscript
 // @namespace    https://github.com/hydre-lapin/twitch-adblock
-// @version      3.0.0
+// @version      3.0.1
 // @description  Twitch ad bypass with multi-platform backup streams and playback recovery
 // @match        https://*.twitch.tv/*
 // @run-at       document-start
@@ -17,7 +17,7 @@
     }
     'use strict';
 
-    const ourTwitchAdSolutionsVersion = 37;
+    const ourTwitchAdSolutionsVersion = 38;
     const globalContext = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (typeof globalContext.twitchAdSolutionsVersion !== 'undefined' && globalContext.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log(`[VAFT] Skipping as another version is already active (${globalContext.twitchAdSolutionsVersion})`);
@@ -501,29 +501,30 @@
     function stripAdSegments(textStr, stripAllSegments, streamInfo) {
         if (!textStr || typeof textStr !== 'string') return textStr;
         let hasStrippedAdSegments = false;
+        let inCueOut = false;
         const lines = textStr.replace(/\r/g, '').split('\n');
         const newAdUrl = 'https://twitch.tv';
 
         for (let i = 0; i < lines.length; i++) {
             let line = lines[i];
+            if (line.includes('EXT-X-CUE-OUT')) {
+                inCueOut = true;
+            } else if (line.includes('EXT-X-CUE-IN')) {
+                inCueOut = false;
+            }
             line = line
                 .replace(/(X-TV-TWITCH-AD-URL=")[^"]*(")/g, `$1${newAdUrl}$2`)
                 .replace(/(X-TV-TWITCH-AD-CLICK-TRACKING-URL=")[^"]*(")/g, `$1${newAdUrl}$2`);
 
-            if (i < lines.length - 1 && lines[i + 1].startsWith('#EXT-X-DISCONTINUITY')) {
-                i++;
-                continue;
-            }
-
-            if (i < lines.length - 1 && lines[i].startsWith('#EXTINF') && (stripAllSegments || AllSegmentsAreAdSegments)) {
+            if (i < lines.length - 1 && line.startsWith('#EXTINF')) {
                 const segmentUrl = lines[i + 1]?.trim();
-                if (segmentUrl && !AdSegmentCache.has(segmentUrl)) {
-                    if (streamInfo) streamInfo.NumStrippedAdSegments++;
-                }
-                if (segmentUrl) {
+                const isLiveSegment = line.includes(',live');
+                const hasAdUrlPattern = Boolean(segmentUrl && ['/adsquared/', '/_404/', '/processing'].some(pattern => segmentUrl.includes(pattern)));
+                if (segmentUrl && (!isLiveSegment || stripAllSegments || AllSegmentsAreAdSegments || inCueOut || hasAdUrlPattern)) {
+                    if (!AdSegmentCache.has(segmentUrl) && streamInfo) streamInfo.NumStrippedAdSegments++;
                     AdSegmentCache.set(segmentUrl, Date.now());
+                    hasStrippedAdSegments = true;
                 }
-                hasStrippedAdSegments = true;
             }
 
             if (line.includes(AdSignifier)) {
@@ -534,7 +535,7 @@
 
         if (hasStrippedAdSegments) {
             for (let i = 0; i < lines.length; i++) {
-                if (lines[i].startsWith('#EXT-X-TWITCH-PREFETCH:')) {
+                if (lines[i].startsWith('#EXT-X-TWITCH-PREFETCH:') || lines[i].startsWith('#EXT-X-PRELOAD-HINT:')) {
                     lines[i] = '';
                 }
             }
@@ -617,10 +618,11 @@
         const haveAdTags = textStr.includes(AdSignifier) ||
                            textStr.includes('stitched-ad') ||
                            textStr.includes('X-TV-TWITCH-AD') ||
+                           textStr.includes('EXT-X-CUE-OUT') ||
                            SimulatedAdsDepth > 0;
 
         if (!streamInfo) {
-            if (haveAdTags || IsAdStrippingEnabled) {
+            if (haveAdTags) {
                 return stripAdSegments(textStr, false, null);
             }
             return textStr;
@@ -743,7 +745,7 @@
                                 if (streamM3u8Response.status === 200) {
                                     const m3u8Text = await streamM3u8Response.text();
                                     if (m3u8Text) {
-                                        const hasAdMarkers = m3u8Text.includes(AdSignifier) || m3u8Text.includes('stitched-ad') || m3u8Text.includes('X-TV-TWITCH-AD');
+                                        const hasAdMarkers = m3u8Text.includes(AdSignifier) || m3u8Text.includes('stitched-ad') || m3u8Text.includes('X-TV-TWITCH-AD') || m3u8Text.includes('EXT-X-CUE-OUT');
                                         const isCleanStream = !hasAdMarkers && (SimulatedAdsDepth === 0 || playerTypeIndex >= SimulatedAdsDepth - 1);
                                         streamInfo.AdLadenBackupTypes ||= new Set();
                                         if (hasAdMarkers) {
@@ -828,7 +830,7 @@
                 textStr = stripAdSegments(textStr, stripHevc, streamInfo);
             }
         } else if (streamInfo.IsShowingAd) {
-            console.log('[VAFT] Finished ad block sequence');
+            console.log(`[VAFT] Finished ad block sequence — ${streamInfo.NumStrippedAdSegments} ad segment(s) blanked`);
             streamInfo.IsShowingAd = false;
             streamInfo.IsStrippingAdSegments = false;
             streamInfo.NumStrippedAdSegments = 0;
